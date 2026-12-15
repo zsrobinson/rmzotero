@@ -28,6 +28,7 @@ class Api:
         self.routes: list[Route] = []
         r = self._route
         r("GET", r"/api/health", self.health, auth=False)
+        r("GET", r"/api/health/sync", self.sync_health, auth=False)
         r("GET", r"/api/status", self.status)
         r("GET", r"/api/diagnostics", self.diagnostics)
         r("GET", r"/api/settings", self.get_settings)
@@ -62,7 +63,8 @@ class Api:
                 except ValueError:
                     return 400, {"error": "invalid JSON"}
                 try:
-                    return 200, fn(payload, **match.groupdict())
+                    result = fn(payload, **match.groupdict())
+                    return result if isinstance(result, tuple) else (200, result)
                 except KeyError as e:
                     return 404, {"error": f"not found: {e}"}
                 except ValueError as e:
@@ -75,6 +77,16 @@ class Api:
     # -- handlers ---------------------------------------------------------------------------
     def health(self, _):
         return {"ok": True, "version": __version__}
+
+    def sync_health(self, _):
+        """503 once no sync cycle has completed for a while (e.g. Zotero, WebDAV or rmfakecloud refusing
+        every cycle, or a cycle stuck). Counts only, so it is safe to leave unauthenticated for a monitor."""
+        eng = self.engine
+        stale_after = max(4 * eng.cfg.poll_seconds, 3600.0)
+        age = eng.clock() - (eng.last_ok if eng.last_ok is not None else eng.started_at)
+        ok = age <= stale_after
+        body = {"ok": ok, "seconds_since_last_good_cycle": round(age), "stale_after_seconds": round(stale_after)}
+        return (200 if ok else 503), body
 
     def status(self, _):
         st = self.engine.state
