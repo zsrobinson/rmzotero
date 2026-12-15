@@ -167,3 +167,39 @@ def test_tablet_edition_requests_and_progress(api):
     assert res["editions"][0]["status"] == "queued" and res["editions"][0]["item_key"] == book
     _, d = call(a, "GET", f"/api/items/{book}")
     assert d["attachments"][0]["edition"]["status"] == "queued"
+
+
+def test_sync_health_goes_stale_when_cycles_keep_failing(api):
+    a, eng, *_ = api
+    now = [eng.clock()]
+    eng.clock = lambda: now[0]
+    code, body = a.dispatch("GET", "/api/health/sync", {}, b"")  # no token needed
+    assert code == 200 and body["ok"] and body["stale_after_seconds"] == 3600
+
+    def broken(rep):
+        raise ConnectionError("zotero unreachable")
+    eng._cycle = broken
+    now[0] += 3000
+    eng.sync()
+    assert a.dispatch("GET", "/api/health/sync", {}, b"")[0] == 200  # still within the window
+    now[0] += 1000
+    eng.sync()
+    code, body = a.dispatch("GET", "/api/health/sync", {}, b"")
+    assert code == 503 and not body["ok"] and body["seconds_since_last_good_cycle"] == 4000
+    assert a.dispatch("GET", "/api/health", {}, b"")[0] == 200  # liveness is unaffected
+
+    del eng._cycle  # back to the real cycle
+    eng.sync()
+    assert a.dispatch("GET", "/api/health/sync", {}, b"")[0] == 200
+
+
+def test_sync_health_counts_from_startup_before_the_first_cycle(tmp_path):
+    cfg = Config(data_dir=tmp_path, zotero_user_id=7, zotero_api_key="", webdav_url="", webdav_username="", webdav_password="",
+                 rmfakecloud_url="", defaults=Settings(ocr=False), poll_seconds=1800)
+    now = [1000.0]
+    eng = Engine(cfg, State(tmp_path / "s.db"), MemoryZotero(7), MemoryFiles(), MemoryCloud(), clock=lambda: now[0])
+    a = Api(eng, "secret")
+    now[0] += 7000
+    assert a.dispatch("GET", "/api/health/sync", {}, b"")[0] == 200  # 4 x poll = 7200 s
+    now[0] += 300
+    assert a.dispatch("GET", "/api/health/sync", {}, b"")[1]["ok"] is False

@@ -35,7 +35,7 @@ Design notes: [GLOSSARY.md](GLOSSARY.md), decisions in [docs/adr/](docs/adr/), a
 
 ## Setup
 
-You need rmfakecloud already working with your tablet (yours is), Zotero syncing files to WebDAV (yours does), and a Zotero API key with write access to your personal library (zotero.org → Settings → Security → Create new private key). Your user ID is shown on the same page.
+You need rmfakecloud already working with your tablet, Zotero syncing files to WebDAV, and a Zotero API key with write access to your personal library (zotero.org → Settings → Security → Create new private key). Your user ID is shown on the same page.
 
 ### 1. Deploy the service next to rmfakecloud
 
@@ -142,6 +142,15 @@ or retry immediately when the file or settings change). Three ways to see it:
 - **Claude:** ask Claude (with the connector) to look; it has a `service_diagnostics` tool.
 - **SSH:** `sudo docker compose exec rmzotero rmzotero diagnostics` (add `--json` for the full report).
 
+For monitoring, two endpoints on the plugin port need no token and return no library details:
+
+- `GET /api/health`: 200 while the service is up (the container's healthcheck).
+- `GET /api/health/sync`: 200 while sync cycles are completing; **503** once none has completed for
+  `max(4 × poll_seconds, 1 hour)`, for example when Zotero, WebDAV or rmfakecloud refuses every cycle, or a
+  cycle is stuck. Failures of single documents don't count (they back off and show in diagnostics). The body
+  has `seconds_since_last_good_cycle` and `stale_after_seconds`. Point an uptime monitor at it to hear about a
+  sync that has quietly stopped.
+
 `rmzotero cleanup` lists tablet editions and searchable copies you didn't ask for: editions made automatically by versions before 0.3.0, and searchable copies of PDFs that already had text. `rmzotero cleanup --apply` moves them to Zotero's trash; the original PDFs go back to the tablet.
 
 ## What isn't synced (by design, for now)
@@ -201,9 +210,8 @@ are comma-separated; an empty list override clears the list.
 Under the existing `[claude]` section, `legacy_enabled = true` keeps
 `/mcp/<secret>` available on legacy hosts. Set it to `false` only after switching
 connectors. `legacy_hostnames` defaults to
-`["rmzoteroclaude.zsrobinson.com", "127.0.0.1", "localhost"]`, preserving the
-existing deployment and local checks while rejecting other hosts. Deployments
-using other legacy DNS names must add them before upgrading. These settings have
+`["127.0.0.1", "localhost"]`, which keeps local checks working and rejects other
+hosts. Deployments that serve the legacy path on a public DNS name must list it. These settings have
 `RMZOTERO_MCP_LEGACY_ENABLED` (`true`/`false`) and
 `RMZOTERO_MCP_LEGACY_HOSTNAMES` overrides. Host checks use the actual Host header,
 including optional ports, and ignore forwarded host headers; HTTPS origins for
@@ -244,8 +252,8 @@ Call phases: `lock_wait`, `mirror_read`, `upstream`, `render`, `serialize`.
 
 The NAS runs no log collector, so the service can also push the same records to
 one: set `FLEET_OTLP_LOGS_URL` in the container's environment to an OTLP/HTTP
-logs endpoint, e.g. `http://100.100.74.90:4318/v1/logs` (home's tailnet address;
-see the compose snippet). Unset (the default), nothing is sent anywhere. When set,
+logs endpoint, e.g. `http://collector.example.internal:4318/v1/logs` (see the
+compose snippet). Unset (the default), nothing is sent anywhere. When set,
 each `mcp_call` and `mcp_start` record, exactly as allowlisted above, becomes the
 map body of one OTLP JSON log record; `mcp_sync` stays on stderr. Delivery is best
 effort from a background thread: a bounded queue (256 records), batches of up to

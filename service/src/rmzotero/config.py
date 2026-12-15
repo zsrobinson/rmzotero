@@ -105,7 +105,7 @@ class Config:
     mcp_secret: str = ""
     mcp_listen: str = "0.0.0.0:8788"
     mcp_legacy_enabled: bool = True
-    mcp_legacy_hostnames: list[str] = field(default_factory=lambda: ["rmzoteroclaude.zsrobinson.com", "127.0.0.1", "localhost"])
+    mcp_legacy_hostnames: list[str] = field(default_factory=lambda: ["127.0.0.1", "localhost"])
     access: AccessConfig = field(default_factory=AccessConfig)
     contact_email: str = ""  # sent to Unpaywall and OpenAlex when looking for open-access PDFs
     translation_server_url: str = "http://translation-server:1969"
@@ -144,7 +144,7 @@ class Config:
             mcp_listen=c.get("listen", "0.0.0.0:8788"),
             mcp_legacy_enabled=legacy.lower() == "true" if legacy is not None else c.get("legacy_enabled", True),
             mcp_legacy_hostnames=items("RMZOTERO_MCP_LEGACY_HOSTNAMES", c, "legacy_hostnames",
-                                       ["rmzoteroclaude.zsrobinson.com", "127.0.0.1", "localhost"]),
+                                       ["127.0.0.1", "localhost"]),
             access=AccessConfig(
                 team_domain=env("RMZOTERO_ACCESS_TEAM_DOMAIN") or access.get("team_domain", ""),
                 audience=env("RMZOTERO_ACCESS_AUDIENCE") or access.get("audience", ""),

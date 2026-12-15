@@ -82,7 +82,7 @@ def test_boot(capsys):
         assert len(starts) == 1  # Before the first authenticated request.
         record = json.loads(starts[0].split(" ", 1)[1])
         assert set(record) == {"event", "v", "service", "version", "startup_ms"}
-        assert record == dict(event="mcp_start", v=1, service="rmzotero", version="0.4.0",
+        assert record == dict(event="mcp_start", v=1, service="rmzotero", version="0.5.0",
                               startup_ms=record["startup_ms"])
         assert record["startup_ms"] > 0
         for request_id in range(3):

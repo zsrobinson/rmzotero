@@ -129,6 +129,7 @@ class Engine:
         self.tree = CloudTree(cloud, self.cache)
         self.lock = threading.RLock()
         self.last_report = Report()
+        self.last_ok: float | None = None  # when the last cycle finished without failing outright
         self.wakeup = threading.Event()
         self.started_at = clock()
         self.activity = Activity(clock)
@@ -148,6 +149,7 @@ class Engine:
             try:
                 with self.activity.doing("sync cycle"):
                     self._cycle(rep)
+                self.last_ok = self.clock()
             except Exception as e:  # keep the service alive; report the failure
                 log.exception("sync cycle failed")
                 msg = explain(e)

@@ -12,7 +12,7 @@ from mcp.server.fastmcp import FastMCP, Image
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
-from .. import telemetry
+from .. import __version__, telemetry
 from ..config import AccessConfig
 from .auth import ConnectorAuth
 from .ops import Busy, LibraryOps, NotFound
@@ -195,15 +195,14 @@ def build(ops: LibraryOps, allowed_hosts: list[str]) -> FastMCP:
         ("Jane Smith"). Collections are changed with file_items."""
         return _json(await call(ops.edit_item, item_key, fields, add_tags, remove_tags))
 
-    telemetry.install(mcp, "rmzotero", "0.4.0")
+    telemetry.install(mcp, "rmzotero", __version__)
     return mcp
 
 
 def create_app(ops: LibraryOps, secret: str, access: AccessConfig | None = None,
                legacy_enabled: bool = True, legacy_hostnames: list[str] | None = None):
     access = access or AccessConfig()
-    legacy_hostnames = legacy_hostnames if legacy_hostnames is not None else [
-        "rmzoteroclaude.zsrobinson.com", "127.0.0.1", "localhost"]
+    legacy_hostnames = legacy_hostnames if legacy_hostnames is not None else ["127.0.0.1", "localhost"]
     hosts = list(dict.fromkeys(access.hostnames + legacy_hostnames))
     allowed = hosts + [f"{h}:*" for h in hosts]
     app = build(ops, allowed).streamable_http_app()
@@ -215,7 +214,7 @@ def create_app(ops: LibraryOps, secret: str, access: AccessConfig | None = None,
     async def lifespan(app):
         async with original(app) as state:
             if telemetry.enabled():
-                telemetry.emit(dict(event="mcp_start", v=1, service="rmzotero", version="0.4.0",
+                telemetry.emit(dict(event="mcp_start", v=1, service="rmzotero", version=__version__,
                                     startup_ms=(time.perf_counter() - telemetry.PROCESS_START) * 1000))
             yield state
 

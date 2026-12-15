@@ -14,7 +14,7 @@ from rmzotero.config import AccessConfig, Config
 
 TEAM = "https://example.cloudflareaccess.com"
 HOST = "zoteromcp.example.com"
-LEGACY = "rmzoteroclaude.zsrobinson.com"
+LEGACY = "legacy.example.com"
 SECRET = "test-only-legacy-credential"
 BODY = {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {
     "protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "test", "version": "1"}}}
@@ -34,6 +34,7 @@ def token(key, **changes):
 
 def app(access=True, **kw):
     cfg = AccessConfig(TEAM, "test-audience", [HOST], kw.pop("emails", [])) if access else AccessConfig()
+    kw.setdefault("legacy_hostnames", [LEGACY, "127.0.0.1", "localhost"])
     return create_app(None, SECRET, cfg, **kw)
 
 
